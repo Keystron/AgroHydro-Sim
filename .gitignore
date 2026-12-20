@@ -1,0 +1,23 @@
+# AgroHydro-Sim local files
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.db
+*.db-*
+*.sqlite*
+/data/
+/cache/
+*.tif
+*.tiff
+*.log
+node_modules/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>AgroHydro-Sim · Parsel analizi</title>
+    <link rel="stylesheet" href="/static/vendor/leaflet.css" />
+    <link rel="stylesheet" href="/static/styles.css" />
+    <script defer src="/static/vendor/leaflet.js"></script>
+    <script defer src="/static/vendor/chart.umd.js"></script>
+    <script type="module" src="/static/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Analize geç</a>
+    <header class="mast">
+      <a class="brand" href="/" aria-label="AgroHydro-Sim ana sayfa">
+        <svg width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+          <rect width="34" height="34" rx="9" fill="#186049" />
+          <path
+            stroke="#fff"
+            stroke-width="2.1"
+            d="M6 11q15 0 19 17M6 16q10 0 14 12M6 21q5 0 8 7M19 12q4-4 9-4M23 16q2-3 5-3M26 20l2-2"
+          />
+        </svg>
+        AgroHydro<span>-Sim</span>
+      </a>
+      <button class="link" id="method" data-icon="book">Yöntem</button>
+      <span class="version">v2.0</span>
+    </header>
+    <div id="demo" hidden>
+      Önizleme · Hava verileri örnektir. Yalnızca Çumra pilotunun NDVI serisi arşivden alınmıştır.
+      Değişiklikler geçicidir.
+    </div>
+    <div class="workspace">
+      <aside>
+        <div class="spread">
+          <h2>Parsellerim <span id="count"></span></h2>
+          <button
+            id="add"
+            class="square primary"
+            aria-label="Parsel ekle"
+            title="Parsel ekle"
+            data-icon="plus"
+          ></button>
+        </div>
+        <label class="search" data-icon="search"
+          ><input id="search" type="search" placeholder="Parsel ara" aria-label="Parsel ara"
+        /></label>
+        <nav id="parcels" aria-label="Kayıtlı parseller"></nav>
+        <p id="listState" role="status">Parseller yükleniyor…</p>
+        <button id="retryList" hidden>Tekrar dene</button>
+      </aside>
+      <main id="main">
+        <div id="welcome" class="empty panel">
+          <h1>Parsel analizi</h1>
+          <p id="emptyText">Parseller yükleniyor…</p>
+          <div id="start" hidden>
+            <div class="pilot-card">
+              <span data-icon="field">Cumra_3 · Konya</span>
+              <p>37,5340° K &nbsp; 32,7420° D</p>
+              <small>7 günlük hava tahmini ve 2025 Sentinel-2 gözlemleri</small>
+            </div>
+            <div class="start-buttons">
+              <button class="primary" id="pilot" data-icon="pin">Çumra pilotunu seç</button>
+              <button id="newField" data-icon="plus">Parsel ekle</button>
+            </div>
+          </div>
+        </div>
+        <div id="analysis" hidden>
+          <div class="spread title">
+            <div>
+              <h1 id="parcelTitle"></h1>
+              <p id="coords" data-icon="pin"></p>
+            </div>
+            <div class="tools">
+              <button id="refresh" aria-label="Yenile" data-icon="refresh">Yenile</button>
+              <button
+                class="square danger"
+                aria-label="Parseli sil"
+                id="remove"
+                title="Parseli sil"
+                data-icon="trash"
+              ></button>
+            </div>
+          </div>
+          <div class="spread strip">
+            <h2 id="period">7 günlük tahmin</h2>
+            <button id="kcEdit" data-icon="settings">Kc <span id="kc"></span></button>
+          </div>
+          <section class="stats panel" aria-label="Meteorolojik tahmin özeti">
+            <div><span data-icon="balance">Net su dengesi</span><strong id="net">—</strong></div>
+            <div><span data-icon="rain">Toplam yağış</span><strong id="rain">—</strong></div>
+            <div><span data-icon="leaf">Bitki ET’si · ETc</span><strong id="etc">—</strong></div>
+            <div><span data-icon="sun">Referans ET₀</span><strong id="et0">—</strong></div>
+          </section>
+          <div class="split">
+            <section class="panel weather">
+              <div class="spread">
+                <h2>Günlük su dengesi</h2>
+                <span class="unit">mm / gün</span>
+              </div>
+              <div class="legend">
+                <span class="blue">Yağış</span><span class="green">ETc</span
+                ><span class="rust">Net denge</span>
+              </div>
+              <p id="weatherState" role="status"></p>
+              <div class="plot" id="weatherWrap">
+                <canvas
+                  id="weatherPlot"
+                  aria-label="Günlük yağış, bitki su tüketimi ve net fark"
+                  role="img"
+                ></canvas>
+              </div>
+              <details id="weatherDetail">
+                <summary>Günlük değerler</summary>
+                <div class="scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Gün</th>
+                        <th>Maks. °C</th>
+                        <th>Yağış</th>
+                        <th>ET₀</th>
+                        <th>ETc</th>
+                        <th>Net</th>
+                      </tr>
+                    </thead>
+                    <tbody id="weatherRows"></tbody>
+                  </table>
+                  <small>Su değerleri mm, sıcaklık günlük en yüksek değerdir.</small>
+                </div>
+              </details>
+            </section>
+            <section class="panel location">
+              <div class="spread">
+                <h2>Parsel konumu</h2>
+                <button
+                  id="locate"
+                  class="square"
+                  data-icon="target"
+                  title="Seçili konuma dön"
+                  aria-label="Seçili konuma dön"
+                ></button>
+              </div>
+              <div id="map" aria-label="Parsel noktası haritası"></div>
+              <small id="mapNote">İşaretçi parselin kayıtlı noktasını gösterir.</small>
+            </section>
+          </div>
+          <section class="panel satellite">
+            <div class="spread">
+              <h2>Bitki gelişimi <span class="muted">· NDVI</span></h2>
+              <span class="unit">Sentinel-2 &nbsp; / &nbsp; 2025 sezonu</span>
+            </div>
+            <p id="satState" role="status"></p>
+            <div id="satBody">
+              <div class="satgrid">
+                <div>
+                  <div class="plot">
+                    <canvas id="ndviPlot" role="img" aria-label="2025 NDVI ölçümleri"></canvas>
+                  </div>
+                  <details id="ndviDetail">
+                    <summary>Uydu gözlemleri</summary>
+                    <div class="scroll">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Tarih</th>
+                            <th>NDVI</th>
+                            <th>Türetilen Kc</th>
+                          </tr>
+                        </thead>
+                        <tbody id="ndviRows"></tbody>
+                      </table>
+                    </div>
+                  </details>
+                </div>
+                <div class="summary">
+                  <dl>
+                    <div>
+                      <dt>Son NDVI<span id="lastDate"></span></dt>
+                      <dd id="last">—</dd>
+                    </div>
+                    <div>
+                      <dt>En yüksek NDVI</dt>
+                      <dd id="peak">—</dd>
+                    </div>
+                    <div>
+                      <dt>Son gözlemin Kc değeri</dt>
+                      <dd id="suggestion">—</dd>
+                    </div>
+                  </dl>
+                  <button id="compare" data-icon="balance">Kc etkisini karşılaştır</button>
+                </div>
+              </div>
+            </div>
+          </section>
+          <footer>
+            Net denge, yağış ile tahmini ETc arasındaki farktır. Sulama miktarını belirlemek için toprak
+            ve sulama kayıtları gerekir.
+            <div>
+              <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> ·
+              Copernicus Sentinel-2 · Microsoft Planetary Computer
+            </div>
+          </footer>
+        </div>
+      </main>
+    </div>
+    <dialog id="editor">
+      <form id="parcelForm">
+        <h2>Parsel ekle</h2>
+        <label
+          >Parsel adı<input name="name" required maxlength="100" placeholder="Örn. Çumra kuzey"
+        /></label>
+        <div class="pair">
+          <label>Enlem<input name="lat" placeholder="37,5340" required inputmode="decimal" /></label>
+          <label>Boylam<input name="lon" placeholder="32,7420" required inputmode="decimal" /></label>
+        </div>
+        <p>Haritaya tıklayarak koordinatları seçebilirsin.</p>
+        <div id="picker" aria-label="Yeni konum seç"></div>
+
+        <p role="alert" id="addError"></p>
+        <div class="actions">
+          <button type="button" data-close>Vazgeç</button
+          ><button class="primary" type="submit">Kaydet</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="confirm">
+      <h2>Parsel silinsin mi?</h2>
+      <p id="deleteNote"></p>
+      <p role="alert" id="deleteError"></p>
+      <div class="actions">
+        <button data-close>Vazgeç</button><button class="delete" id="deleteNow">Parseli sil</button>
+      </div>
+    </dialog>
+    <dialog id="settings">
+      <form id="kcForm">
+        <h2>Bitki katsayısı · Kc</h2>
+        <label>Bu parsel için senaryo değeri<input name="value" required inputmode="decimal" /></label>
+        <p>
+          0,15 ile 1,20 arasında bir değer gir. Varsayılan 0,70 karşılaştırma içindir. Değer yalnız bu
+          oturumda tutulur.
+        </p>
+        <p role="alert" id="kcError"></p>
+        <div class="actions">
+          <button type="button" data-close>Vazgeç</button
+          ><button class="primary" type="submit">Tahmini güncelle</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="scenario">
+      <h2>Kc etkisi</h2>
+      <p id="scenarioNote"></p>
+      <table>
+        <thead>
+          <tr>
+            <th>2025 gözlemi</th>
+            <th>Kc</th>
+            <th>ETc (mm)</th>
+            <th>Net (mm)</th>
+          </tr>
+        </thead>
+        <tbody id="scenarioRows"></tbody>
+      </table>
+      <p id="impact"></p>
+      <small
+        >Hesapta Kc değerleri tam hassasiyetle kullanılır. Geçmiş gözlemler güncel bitki durumunu
+        göstermeyebilir. Günlük API hesaplarındaki yuvarlama küçük farklara yol açabilir.</small
+      >
+      <div class="actions">
+        <button data-close>Kapat</button><button id="apply" class="primary">Son Kc ile dene</button>
+      </div>
+    </dialog>
+    <dialog id="model">
+      <h2>Hesaplama yöntemi</h2>
+      <h3>Su dengesi</h3>
+      <p>
+        Open-Meteo, referans evapotranspirasyonu (ET₀) FAO-56 yöntemiyle tahmin eder. Bitkinin standart
+        koşullardaki tahmini tüketimi ETc = ET₀ × Kc. Net denge = yağış − ETc.
+      </p>
+      <h3>Uydu verisi</h3>
+      <p>
+        Sentinel-2 için NDVI = (B08 − B04) / (B08 + B04). 2025 gözlemlerinden 1,25 × NDVI + 0,10 ile Kc
+        türetilir ve 0,15–1,20 aralığına sınırlanır. Bu yaklaşım yerel olarak kalibre edilmemiştir. Her
+        sahnenin bulut oranı %15’in altında olmalıdır. Sistem uygun sahnelerin her ikisinden birini seçer
+        ve tek bir noktayı örnekler. Bu noktanın bulutsuz olduğu garanti edilemez.
+      </p>
+      <h3>Nasıl yorumlanır?</h3>
+      <p>
+        Negatif fark, tahmini tüketimin yağıştan fazla olduğunu gösterir. Toprak suyu, sulama, yüzey
+        akışı ve drenaj hesaba katılmadığı için bu sonuç tek başına sulama talimatı vermez.
+      </p>
+      <div class="actions"><button data-close>Anladım</button></div>
+    </dialog>
+  </body>
+</html>
